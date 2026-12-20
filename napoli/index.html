@@ -133,6 +133,7 @@ async function api(action,extra={}){
 function setView(v){
   if(!v)return;
   if(V&&V.v>v.v)return;
+  if(V&&V.v===v.v&&V.code===v.code)return; // niente di nuovo: non ridisegnare
   if(V&&V.handNo!==v.handNo){ui.peek=[];ui.p9=null;ui.match=false}
   V=v;
   // carte appena viste: scoperte per qualche secondo
