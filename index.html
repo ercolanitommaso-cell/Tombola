@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tombola</title>
+<meta name="description" content="Fotografa le cartelle della tombola e segna i numeri usciti. Funziona dal telefono, senza account.">
+<meta name="theme-color" content="#0f3d2e">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#0f3d2e,#08241b);--band:light-dark(#145239,#0d3125);--ink:#f4f7f2;--card:light-dark(#ffffff,#f1f3ee);--cardink:#14231c;--red:#e0313f;--gold:#ffc83d;--line:light-dark(#d7ddd5,#c9d0c7);--muted:#b9cfc4}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Rubik,system-ui,sans-serif;overflow-x:clip}
+button{font:inherit;cursor:pointer;border:0;border-radius:12px;min-height:44px;padding:0 16px}
+button:focus-visible,input:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.wrap{max-width:1000px;margin:0 auto;padding:0 16px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{padding:20px 0 12px}
+.top{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+h1{font-size:clamp(32px,8vw,48px);line-height:1.05;margin:0;font-weight:800;flex:1}
+.last{display:flex;align-items:center;gap:12px}
+.ball{width:72px;height:72px;border-radius:50%;background:var(--red);color:#fff;display:grid;place-items:center;font-size:32px;font-weight:800;box-shadow:inset 0 -6px 0 rgba(0,0,0,.18)}
+.ball.empty{background:var(--band);color:var(--muted);font-size:14px;font-weight:500;box-shadow:none}
+.lastinfo{font-size:14px;color:var(--muted);line-height:1.3}
+.lastinfo b{display:block;color:var(--ink);font-size:20px}
+.status{margin-top:14px;padding:12px 14px;border-radius:14px;background:var(--band);font-size:15px}
+.status b{color:var(--gold)}
+.status.win{background:var(--gold);color:#2a1d00}
+.status.win b{color:var(--red)}
+</style>
+<header class="wrap">
+  <div class="top">
+    <h1>Tombola</h1>
+    <div class="last">
+      <div class="ball empty" id="lastBall">—</div>
+      <div class="lastinfo"><b id="drawnCount">0 / 90</b>numeri usciti</div>
+    </div>
+  </div>
+  <div class="status" id="status">Aggiungi una cartella e poi segna i numeri sul tabellone.</div>
+</header>
+
+<style>
+.actions{display:flex;flex-wrap:wrap;gap:10px;margin:8px 0 18px}
+.primary{background:var(--red);color:#fff;font-weight:700}
+.ghost{background:transparent;color:var(--ink);box-shadow:inset 0 0 0 2px rgba(255,255,255,.35)}
+.note{font-size:14px;color:var(--muted);margin:-8px 0 16px}
+.err{color:#ffd0d4}
+</style>
+<section class="wrap">
+  <div class="actions">
+    <button class="primary" id="scanBtn">Fotografa cartella</button>
+    <button class="ghost" id="manualBtn">Inserisci a mano</button>
+    <button class="ghost" id="shareBtn">Manda il link</button>
+    <input type="file" id="file" accept="image/*" capture="environment" hidden>
+  </div>
+  <p class="note" id="scanNote">Inquadra la cartella dritta e con buona luce. Va bene anche un foglio con più cartelle. La lettura avviene sul telefono: la foto non viene inviata a nessuno.</p>
+</section>
+
+<style>
+h2{font-size:22px;margin:0 0 10px;font-weight:700}
+.board{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:4px;background:var(--band);padding:8px;border-radius:16px}
+.board button{min-height:40px;padding:0;border-radius:8px;background:rgba(255,255,255,.08);color:var(--ink);font-weight:700;font-size:16px;font-variant-numeric:tabular-nums}
+.board button.on{background:var(--red);color:#fff}
+.board button.mine{box-shadow:inset 0 0 0 2px var(--gold)}
+.boardbar{display:flex;gap:10px;flex-wrap:wrap;margin:10px 0 28px;align-items:center}
+.boardbar span{font-size:14px;color:var(--muted);flex:1 1 200px}
+.small{min-height:44px;font-size:15px}
+</style>
+<section class="wrap">
+  <h2>Tabellone</h2>
+  <div class="board" id="board"></div>
+  <div class="boardbar">
+    <span>Tocca un numero quando esce. Bordo giallo = è su una tua cartella.</span>
+    <button class="ghost small" id="undoBtn">Annulla ultimo</button>
+    <button class="ghost small" id="resetBtn">Nuova partita</button>
+  </div>
+</section>
+
+<style>
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,420px),1fr));gap:16px;padding-bottom:40px}
+.card{background:var(--card);color:var(--cardink);border-radius:16px;padding:12px;box-shadow:0 6px 0 rgba(0,0,0,.2)}
+.card.won{box-shadow:0 0 0 4px var(--gold),0 6px 0 rgba(0,0,0,.2)}
+.chead{display:flex;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap}
+.chead strong{font-size:17px;flex:1}
+.badge{font-size:13px;font-weight:700;padding:4px 10px;border-radius:999px;background:#e8eee9;color:#14231c}
+.badge.hot{background:var(--red);color:#fff}
+.cbtn{min-height:36px;padding:0 12px;font-size:14px;background:#e8eee9;color:#14231c;border-radius:10px}
+.cbtn.del{background:#fde3e5;color:#a3121f}
+.grid{display:grid;grid-template-columns:repeat(9,minmax(0,1fr));border:2px solid var(--cardink);border-radius:8px;overflow:hidden}
+.cell{aspect-ratio:1/1.05;display:grid;place-items:center;font-weight:700;font-size:clamp(15px,4.4vw,22px);border-right:1px solid var(--line);border-bottom:1px solid var(--line);background:transparent;color:inherit;border-radius:0;padding:0;min-height:0;font-variant-numeric:tabular-nums}
+.cell:nth-child(9n){border-right:0}.cell:nth-child(n+19){border-bottom:0}
+.cell.blank{background:repeating-linear-gradient(135deg,#eef1ec 0 6px,#e3e8e1 6px 12px)}
+.cell.hit{background:var(--red);color:#fff}
+.cell.rowwin{background:#b01624}
+.editing .cell{outline:1px dashed #9aa79f;outline-offset:-3px}
+.editing .cell.blank{background:#f7f9f6}
+.editbar{font-size:13px;color:#4b5a52;margin-top:8px}
+.empty{color:var(--muted);font-size:15px;padding:16px;border:2px dashed rgba(255,255,255,.25);border-radius:16px}
+</style>
+<section class="wrap">
+  <h2>Le tue cartelle</h2>
+  <div class="cards" id="cards"></div>
+</section>
+
+<style>
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.55);display:none;place-items:center;padding:16px;z-index:9}
+.modal.open{display:grid}
+.dialog{background:var(--card);color:var(--cardink);border-radius:18px;padding:18px;width:min(100%,340px)}
+.dialog h3{margin:0 0 4px;font-size:20px}
+.dialog p{margin:0 0 12px;font-size:14px;color:#4b5a52}
+.dialog input{width:100%;font:700 28px Rubik,sans-serif;padding:8px 12px;border-radius:12px;border:2px solid #14231c;text-align:center}
+.drow{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
+.drow button{flex:1}
+.light{background:#e8eee9;color:#14231c}
+.loading{display:flex;gap:12px;align-items:center}
+.spin{width:28px;height:28px;border-radius:50%;border:4px solid #d7ddd5;border-top-color:var(--red);animation:sp 0.9s linear infinite}
+@keyframes sp{to{transform:rotate(360deg)}}
+</style>
+<div class="modal" id="editModal" role="dialog" aria-modal="true" aria-labelledby="editTitle">
+  <form class="dialog" id="editForm">
+    <h3 id="editTitle">Modifica numero</h3>
+    <p id="editHint">Colonna 1–9</p>
+    <input id="editVal" type="number" inputmode="numeric" min="1" max="90" aria-label="Numero">
+    <div class="drow">
+      <button type="button" class="light" id="editClear">Svuota</button>
+      <button type="button" class="light" id="editCancel">Annulla</button>
+      <button type="submit" class="primary">Salva</button>
+    </div>
+  </form>
+</div>
+<div class="modal" id="loadModal" role="status">
+  <div class="dialog"><div class="loading"><div class="spin"></div><div><h3>Leggo la cartella…</h3><p style="margin:0" id="loadText">Ci vogliono pochi secondi.</p></div></div></div>
+</div>
+<div class="modal" id="askModal" role="dialog" aria-modal="true" aria-labelledby="askTitle">
+  <div class="dialog">
+    <h3 id="askTitle">Nuova partita?</h3>
+    <p id="askText">Cancello i numeri usciti. Le cartelle restano.</p>
+    <div class="drow"><button class="light" id="askNo">Annulla</button><button class="primary" id="askYes">Conferma</button></div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
+<script src="parse.js"></script>
+<script>
+{
+const $=id=>document.getElementById(id);
+const KEY='tombola-v1';
+let S={cards:[],drawn:[]};
+let editing=null; // card id in edit mode
+let cur=null;     // {card,r,c}
+let askFn=null;
+const colOf=n=>n===90?8:Math.floor(n/10);
+const range=c=>c===0?'1–9':c===8?'80–90':`${c*10}–${c*10+9}`;
+const NAMES=['','','Ambo','Terno','Quaterna','Cinquina'];
+
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+function load(d){
+  if(d&&d.cards){S=d;return}
+  try{const v=JSON.parse(localStorage.getItem(KEY));if(v&&v.cards)S=v}catch(e){}
+}
+const uid=()=>Math.random().toString(36).slice(2,9);
+
+function normalize(rows){
+  const g=[0,1,2].map(()=>Array(9).fill(0));
+  (rows||[]).slice(0,3).forEach((row,r)=>{
+    (row||[]).map(Number).filter(n=>Number.isInteger(n)&&n>=1&&n<=90).forEach(n=>{
+      const c=colOf(n);
+      if(!g[r][c])g[r][c]=n;
+    });
+  });
+  return g;
+}
+function addCard(grid){
+  S.cards.push({id:uid(),name:'Cartella '+(S.cards.length+1),grid});
+}
+
+function cardStats(card,set){
+  const rows=card.grid.map(row=>row.filter(n=>n&&set.has(n)).length);
+  const total=card.grid.flat().filter(n=>n).length;
+  const hit=rows.reduce((a,b)=>a+b,0);
+  const best=Math.max(0,...rows);
+  return {rows,total,hit,best,tombola:total>0&&hit===total};
+}
+function label(st){
+  if(st.tombola)return'TOMBOLA!';
+  return st.best>=2?NAMES[st.best]:'';
+}
+
+function render(){
+  const set=new Set(S.drawn);
+  const mine=new Set(S.cards.flatMap(c=>c.grid.flat()).filter(n=>n));
+  // header
+  const last=S.drawn[S.drawn.length-1];
+  const lb=$('lastBall');
+  lb.textContent=last||'—';lb.className='ball'+(last?'':' empty');
+  $('drawnCount').textContent=S.drawn.length+' / 90';
+  // board
+  $('board').innerHTML=Array.from({length:90},(_,i)=>{const n=i+1;
+    return `<button data-n="${n}" class="${set.has(n)?'on':''} ${mine.has(n)?'mine':''}" aria-pressed="${set.has(n)}">${n}</button>`}).join('');
+  // cards
+  const stats=S.cards.map(c=>cardStats(c,set));
+  $('cards').innerHTML=S.cards.length?S.cards.map((c,i)=>{
+    const st=stats[i],ed=editing===c.id,lab=label(st);
+    const cells=c.grid.map((row,r)=>row.map((n,col)=>{
+      const hit=n&&set.has(n);
+      const rw=hit&&st.rows[r]>=2&&st.rows[r]===st.best;
+      return `<button class="cell ${n?'':'blank'} ${hit?'hit':''} ${rw?'rowwin':''}" data-card="${c.id}" data-r="${r}" data-c="${col}" aria-label="${n?'Numero '+n:'Casella vuota'}">${n||''}</button>`}).join('')).join('');
+    return `<article class="card ${st.tombola?'won':''} ${ed?'editing':''}">
+      <div class="chead"><strong>${c.name}</strong>
+        ${lab?`<span class="badge hot">${lab}</span>`:`<span class="badge">${st.hit}/${st.total}</span>`}
+        <button class="cbtn" data-edit="${c.id}">${ed?'Fatto':'Modifica'}</button>
+        ${ed?`<button class="cbtn del" data-del="${c.id}">Elimina</button>`:''}
+      </div>
+      <div class="grid">${cells}</div>
+      ${ed?`<div class="editbar">Tocca una casella per scrivere o correggere il numero. Ogni riga dovrebbe averne 5.</div>`:''}
+    </article>`}).join(''):`<div class="empty">Nessuna cartella ancora. Fotografala o inseriscila a mano.</div>`;
+  // status
+  const stEl=$('status');
+  if(!S.cards.length){stEl.className='status';stEl.innerHTML='Aggiungi una cartella e poi segna i numeri sul tabellone.';}
+  else{
+    let bi=-1,score=-1;
+    stats.forEach((s,i)=>{const v=s.tombola?99:s.best;if(v>score){score=v;bi=i}});
+    const s=stats[bi],lab=label(s);
+    if(lab){stEl.className='status win';stEl.innerHTML=`<b>${lab}</b> sulla ${esc(S.cards[bi].name)}`;}
+    else{
+      const near=stats.map((x,i)=>({i,left:x.total-x.hit})).sort((a,b)=>a.left-b.left)[0];
+      stEl.className='status';
+      stEl.innerHTML=`Ancora niente premi. Alla tombola mancano <b>${near.left}</b> numeri (${esc(S.cards[near.i].name)}).`;
+    }
+  }
+  save();
+}
+function esc(s){return String(s).replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]))}
+
+function toggle(n){
+  const i=S.drawn.indexOf(n);
+  if(i>=0)S.drawn.splice(i,1);else S.drawn.push(n);
+  render();
+}
+
+// board
+$('board').addEventListener('click',e=>{const b=e.target.closest('button[data-n]');if(b)toggle(+b.dataset.n)});
+$('undoBtn').addEventListener('click',()=>{S.drawn.pop();render()});
+function ask(title,text,fn){$('askTitle').textContent=title;$('askText').textContent=text;askFn=fn;$('askModal').classList.add('open');$('askYes').focus()}
+$('askNo').addEventListener('click',()=>$('askModal').classList.remove('open'));
+$('askYes').addEventListener('click',()=>{$('askModal').classList.remove('open');askFn&&askFn()});
+$('resetBtn').addEventListener('click',()=>ask('Nuova partita?','Cancello i numeri usciti. Le cartelle restano.',()=>{S.drawn=[];render()}));
+
+// cards
+$('cards').addEventListener('click',e=>{
+  const ed=e.target.closest('[data-edit]');
+  if(ed){editing=editing===ed.dataset.edit?null:ed.dataset.edit;render();return}
+  const del=e.target.closest('[data-del]');
+  if(del){const c=S.cards.find(x=>x.id===del.dataset.del);
+    ask('Eliminare la cartella?',`${c.name} verrà rimossa.`,()=>{S.cards=S.cards.filter(x=>x!==c);editing=null;render()});return}
+  const cell=e.target.closest('.cell');if(!cell)return;
+  const card=S.cards.find(x=>x.id===cell.dataset.card);
+  const r=+cell.dataset.r,c=+cell.dataset.c,n=card.grid[r][c];
+  if(editing===card.id){openEdit(card,r,c)}
+  else if(n)toggle(n);
+});
+
+function openEdit(card,r,c){
+  cur={card,r,c};
+  const n=card.grid[r][c];
+  $('editTitle').textContent=`Riga ${r+1}, colonna ${c+1}`;
+  $('editHint').textContent=`In questa colonna vanno i numeri ${range(c)}.`;
+  $('editVal').value=n||'';
+  $('editModal').classList.add('open');
+  setTimeout(()=>$('editVal').focus(),30);
+}
+function closeEdit(){$('editModal').classList.remove('open');cur=null}
+$('editCancel').addEventListener('click',closeEdit);
+$('editClear').addEventListener('click',()=>{if(cur){cur.card.grid[cur.r][cur.c]=0;closeEdit();render()}});
+$('editForm').addEventListener('submit',e=>{
+  e.preventDefault();if(!cur)return;
+  const n=parseInt($('editVal').value,10);
+  if(!(n>=1&&n<=90)){$('editHint').textContent='Scrivi un numero da 1 a 90.';return}
+  const row=cur.card.grid[cur.r];
+  const tc=colOf(n);
+  if(tc!==cur.c&&row[tc]&&row[tc]!==n){$('editHint').textContent=`Nella colonna ${range(tc)} di questa riga c'è già ${row[tc]}. Svuotala prima.`;return}
+  row[cur.c]=0;row[tc]=n;closeEdit();render();
+});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeEdit();$('askModal').classList.remove('open')}});
+
+$('manualBtn').addEventListener('click',()=>{addCard([0,1,2].map(()=>Array(9).fill(0)));editing=S.cards[S.cards.length-1].id;render();
+  document.querySelector('.card.editing')?.scrollIntoView({behavior:'smooth',block:'center'})});
+
+// scan (lettura sul telefono, nessun invio)
+$('scanBtn').addEventListener('click',()=>$('file').click());
+let worker=null;
+const setLoad=t=>{$('loadText').textContent=t};
+async function getWorker(){
+  if(worker)return worker;
+  setLoad('Preparo il lettore (solo la prima volta, qualche secondo)…');
+  worker=await Tesseract.createWorker('eng',1,{logger:m=>{if(m.status&&/loading|initializ/i.test(m.status)&&m.progress!=null)setLoad(`Preparo il lettore… ${Math.round(m.progress*100)}%`)}});
+  return worker;
+}
+function toCanvas(img){const c=document.createElement('canvas');c.width=img.width;c.height=img.height;c.getContext('2d').putImageData(new ImageData(img.data,img.width,img.height),0,0);return c}
+async function loadImage(file){
+  const url=URL.createObjectURL(file);
+  try{
+    const img=await new Promise((ok,ko)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=ko;i.src=url});
+    const k=Math.min(1,2000/Math.max(img.naturalWidth,img.naturalHeight));
+    const cv=document.createElement('canvas');cv.width=Math.round(img.naturalWidth*k);cv.height=Math.round(img.naturalHeight*k);
+    const cx=cv.getContext('2d');cx.drawImage(img,0,0,cv.width,cv.height);
+    return cx.getImageData(0,0,cv.width,cv.height);
+  }finally{URL.revokeObjectURL(url)}
+}
+const wordsOf=data=>(data.blocks||[]).flatMap(b=>b.paragraphs.flatMap(p=>p.lines.flatMap(l=>l.words))).map(w=>({symbols:w.symbols.map(s=>({text:s.text,...s.bbox}))}));
+async function readCard(file){
+  const raw=await loadImage(file);
+  setLoad('Pulisco la foto…');
+  await new Promise(r=>setTimeout(r,30));
+  const cl=TombolaParse.clean(raw.data,raw.width,raw.height);
+  if(!cl.data||!cl.boxes||cl.boxes.length<3)return [];
+  const w=await getWorker();
+  setLoad('Leggo i numeri…');
+  await w.setParameters({tessedit_char_whitelist:'0123456789',tessedit_pageseg_mode:'11'});
+  const {data}=await w.recognize(toCanvas(cl),{},{blocks:true,text:false});
+  const words=wordsOf(data);
+  const miss=TombolaParse.missed(cl.boxes,words.flatMap(x=>x.symbols),cl.mh);
+  if(miss.length){
+    await w.setParameters({tessedit_pageseg_mode:'8'});
+    for(const b of miss){
+      const r=await w.recognize(toCanvas(TombolaParse.crop(cl,b)));
+      const t=(r.data.text||'').replace(/[^0-9]/g,'');
+      if(t&&t.length<=2){const dw=(b.x1-b.x0)/t.length;words.push({symbols:[...t].map((ch,i)=>({text:ch,x0:b.x0+i*dw,x1:b.x0+(i+1)*dw-1,y0:b.y0,y1:b.y1}))})}
+    }
+  }
+  return TombolaParse.parse(words);
+}
+$('file').addEventListener('change',async e=>{
+  const f=e.target.files[0];e.target.value='';if(!f)return;
+  const note=$('scanNote');note.classList.remove('err');
+  if(!window.Tesseract){note.textContent='Il lettore non si è caricato: controlla la connessione e ricarica la pagina.';note.classList.add('err');return}
+  setLoad('Ci vogliono pochi secondi.');
+  $('loadModal').classList.add('open');
+  try{
+    const grids=await readCard(f);
+    if(!grids.length){note.textContent='Non ho trovato numeri nella foto. Avvicinati, inquadra solo la cartella e cerca una luce senza riflessi.';note.classList.add('err');}
+    else{
+      grids.forEach(addCard);
+      const bad=grids.filter(g=>g.some(r=>r.filter(n=>n).length!==5)).length;
+      note.textContent=`Aggiunte ${grids.length} cartell${grids.length>1?'e':'a'}.`+(bad?` ${bad>1?bad+' hanno':'Una ha'} righe con meno o più di 5 numeri: tocca Modifica per correggere.`:' Controlla che i numeri siano giusti.');
+      render();
+      document.querySelector('.card:last-child')?.scrollIntoView({behavior:'smooth',block:'center'});
+    }
+  }catch(err){
+    console.error(err);
+    note.textContent='Non sono riuscito a leggere la foto. Riprova o inseriscila a mano.';note.classList.add('err');
+  }finally{$('loadModal').classList.remove('open')}
+});
+
+// condividi
+$('shareBtn').addEventListener('click',async()=>{
+  const url=location.origin+location.pathname;
+  try{if(navigator.share){await navigator.share({title:'Tombola',text:'Fotografa la tua cartella e segna i numeri:',url});return}}catch(e){if(e.name==='AbortError')return}
+  try{await navigator.clipboard.writeText(url);$('scanNote').textContent='Link copiato: '+url}catch(e){$('scanNote').textContent='Manda questo link: '+url}
+  $('scanNote').classList.remove('err');
+});
+
+// boot
+load();render();
+}
+</script>
+</body>
+</html>
