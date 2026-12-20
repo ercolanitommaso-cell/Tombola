@@ -168,7 +168,19 @@ function connect(){
       if(pv&&(!V||pv.v>V.v))refresh();
     }).subscribe();
   }catch(e){}
-  poll=setInterval(refresh,7000);
+  // controllo veloce ed economico: legge solo il numero di versione della partita
+  let last=0;
+  poll=setInterval(async()=>{
+    if(document.hidden||!S)return;
+    const now=Date.now();
+    try{
+      const r=await fetch(`${SB_URL}/rest/v1/napoli_rooms?code=eq.${encodeURIComponent(S.code)}&select=v:public->v`,{headers:{apikey:SB_KEY,Authorization:'Bearer '+SB_KEY}});
+      const j=await r.json();
+      const v=j&&j[0]&&+j[0].v;
+      if(v&&(!V||v>V.v))refresh();
+      else if(now-last>20000){last=now;refresh()}
+    }catch(e){}
+  },1500);
 }
 function disconnect(){if(channel){try{channel.unsubscribe()}catch(e){}channel=null}clearInterval(poll)}
 function leave(){store.del('napoli-session');S=null;V=null;disconnect();render()}
@@ -386,6 +398,9 @@ document.addEventListener('click',async e=>{
 });
 
 // avvio
+{const inv=(new URLSearchParams(location.search).get('p')||'').toUpperCase();
+ if(inv&&S&&S.code!==inv){store.del('napoli-session');S=null}
+ if(inv&&S&&S.code===inv)history.replaceState(null,'',location.pathname);}
 if(S){refresh().then(()=>{if(S)connect()});}
 render();
 }
