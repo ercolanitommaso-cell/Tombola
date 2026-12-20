@@ -1,0 +1,1 @@
+{"name":"Napoli","short_name":"Napoli","description":"Gioca a Napoli con le carte napoletane","start_url":"./","display":"standalone","background_color":"#174a32","theme_color":"#174a32","icons":[{"src":"icon.svg","sizes":"any","type":"image/svg+xml"},{"src":"icon-512.png","sizes":"512x512","type":"image/png"},{"src":"icon-180.png","sizes":"180x180","type":"image/png"}]}
